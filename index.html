@@ -1,0 +1,283 @@
+
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Graph Studio</title>
+<style>
+*{box-sizing:border-box}
+body{
+margin:0;background:#f5f5f2;color:#292c29;
+font-family:-apple-system,BlinkMacSystemFont,
+"Hiragino Sans",sans-serif;
+}
+main{max-width:850px;margin:auto;padding:24px 16px 60px}
+h1{font-size:30px;letter-spacing:-1px;margin:0}
+.sub{color:#888;font-size:12px;letter-spacing:2px}
+section{
+background:white;border:1px solid #e5e5df;
+border-radius:18px;padding:20px;margin-top:20px;
+}
+label{display:block;font-size:13px;font-weight:600;margin:16px 0 8px}
+input,textarea,select,button{
+font:inherit;width:100%;border-radius:10px;
+border:1px solid #ddd;padding:12px;
+}
+input,textarea,select{background:#fafaf8;color:#292c29}
+textarea{min-height:130px;resize:vertical;line-height:1.7}
+input[type=color]{height:48px;padding:5px}
+input[type=range]{padding:0;accent-color:#777}
+input[type=checkbox]{width:auto}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.colors{display:flex;gap:12px;margin:12px 0}
+.swatch{
+width:36px;height:36px;border-radius:50%;
+border:2px solid white;box-shadow:0 0 0 1px #ddd;padding:0;
+}
+canvas{display:block;width:100%;height:auto}
+.preview{
+overflow:hidden;border-radius:12px;
+background-color:#fff;
+background-image:conic-gradient(#eee 25%,white 0 50%,#eee 0 75%,white 0);
+background-size:20px 20px;
+}
+button{cursor:pointer}
+.primary{
+background:#303a33;color:white;
+border:0;font-weight:600;margin-top:14px;
+}
+.secondary{background:white;margin-top:10px}
+.note{font-size:12px;color:#888;line-height:1.7}
+#status{font-size:13px;color:#555}
+</style>
+</head>
+<body>
+<main>
+<h1>Graph Studio</h1>
+<p class="sub">SIMPLE DATA VISUALIZATION</p>
+
+<section>
+<label>グラフの種類</label>
+<select id="type">
+<option value="bar">横棒グラフ</option>
+<option value="donut">ドーナツグラフ</option>
+</select>
+
+<label>タイトル</label>
+<input id="title" value="作用機構別の成分数">
+
+<label>データ（項目名, 数値）</label>
+<textarea id="data">PPO阻害,8
+HPPD阻害,5
+ALS阻害,4
+その他,3</textarea>
+
+<p class="note">Excelからの2列コピーにも対応しています。</p>
+
+<label>メインカラー</label>
+<input type="color" id="color" value="#d3a04c">
+
+<div class="colors">
+<button class="swatch" aria-label="マスタード" style="background:#d3a04c" onclick="setColor('#d3a04c')"></button>
+<button class="swatch" aria-label="グリーン" style="background:#548b74" onclick="setColor('#548b74')"></button>
+<button class="swatch" aria-label="ブルー" style="background:#658da9" onclick="setColor('#658da9')"></button>
+<button class="swatch" aria-label="グレー" style="background:#777777" onclick="setColor('#777777')"></button>
+<button class="swatch" aria-label="パープル" style="background:#a77b9d" onclick="setColor('#a77b9d')"></button>
+</div>
+
+<label>棒・リングの太さ</label>
+<input type="range" id="thickness" min="4" max="32" value="9">
+
+<label>余白</label>
+<input type="range" id="padding" min="25" max="100" value="55">
+
+<div class="grid">
+<div>
+<label>画像サイズ</label>
+<select id="ratio">
+<option value="1">正方形 1:1</option>
+<option value="1.25">縦長 4:5</option>
+<option value="0.75">横長 4:3</option>
+</select>
+</div>
+<div>
+<label>背景</label>
+<select id="bg">
+<option value="white">白</option>
+<option value="transparent">透明</option>
+</select>
+</div>
+</div>
+
+<label>
+<input type="checkbox" id="sort" checked>
+ 数値の大きい順に並べる
+</label>
+</section>
+
+<section>
+<p class="sub">LIVE PREVIEW</p>
+<div class="preview">
+<canvas id="chart"></canvas>
+</div>
+<button class="primary" id="save">高解像度PNGを保存</button>
+<button class="secondary" id="share">画像を共有する</button>
+<p id="status" role="status"></p>
+<p class="note">画像を保存してCanvaに取り込めます。</p>
+</section>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const canvas=$('chart');
+const ctx=canvas.getContext('2d');
+
+function setColor(color){
+$('color').value=color;
+draw();
+}
+
+function getData(){
+let data=$('data').value.split(/\r?\n/).map(line=>{
+const a=line.trim().split(/[,，\t]/);
+return {name:(a[0]||'').trim(),v:Number(a[1])};
+}).filter(d=>d.name&&Number.isFinite(d.v)&&d.v>=0);
+if($('sort').checked)data.sort((a,b)=>b.v-a.v);
+return data;
+}
+
+function pill(x,y,w,h,color){
+if(w<=0||h<=0)return;
+let r=Math.min(w/2,h/2);
+ctx.beginPath();
+ctx.moveTo(x+r,y);
+ctx.arcTo(x+w,y,x+w,y+h,r);
+ctx.arcTo(x+w,y+h,x,y+h,r);
+ctx.arcTo(x,y+h,x,y,r);
+ctx.arcTo(x,y,x+w,y,r);
+ctx.closePath();
+ctx.fillStyle=color;
+ctx.fill();
+}
+
+function text(str,x,y,size,weight='400',align='left'){
+ctx.font=weight+' '+size+'px -apple-system, "Hiragino Sans", sans-serif';
+ctx.fillStyle='#292c29';
+ctx.textAlign=align;
+ctx.textBaseline='middle';
+ctx.fillText(str,x,y);
+}
+
+function draw(){
+const W=600;
+const H=W*Number($('ratio').value);
+const scale=4;
+canvas.width=W*scale;
+canvas.height=H*scale;
+ctx.setTransform(scale,0,0,scale,0,0);
+ctx.clearRect(0,0,W,H);
+
+if($('bg').value==='white'){
+ctx.fillStyle='#ffffff';
+ctx.fillRect(0,0,W,H);
+}
+
+const p=Number($('padding').value);
+const color=$('color').value;
+const thick=Number($('thickness').value);
+const data=getData();
+const title=$('title').value;
+
+if(title)text(title,p,p+12,24,'600');
+if(!data.length)return;
+
+const top=p+(title?65:10);
+
+if($('type').value==='bar'){
+const max=Math.max(...data.map(d=>d.v),1);
+const step=(H-top-p)/data.length;
+const width=W-2*p;
+const font=Math.min(19,step*0.35);
+const barH=Math.min(thick,step*0.28);
+
+data.forEach((d,i)=>{
+const y=top+i*step;
+text(d.name,p,y+font/2,font,'500');
+text(String(d.v),W-p,y+font/2,font,'600','right');
+pill(p,y+font+12,width,barH,'#eeeeeb');
+pill(p,y+font+12,width*d.v/max,barH,color);
+});
+}else{
+const total=data.reduce((s,d)=>s+d.v,0);
+const palette=[color,'#91aaa0','#a9b7c5','#c9c2ae','#d8d8d4','#8a929c'];
+const legendHeight=data.length*24;
+const available=H-top-p-legendHeight-20;
+const r=Math.min((W-2*p)/2-15,available/2-10);
+
+if(r<=0||total<=0)return;
+
+const cx=W/2,cy=top+available/2;
+let angle=-Math.PI/2;
+
+data.forEach((d,i)=>{
+const end=angle+2*Math.PI*d.v/total;
+ctx.beginPath();
+ctx.arc(cx,cy,r,angle,end);
+ctx.strokeStyle=palette[i%palette.length];
+ctx.lineWidth=Math.min(thick*2,r*0.6);
+ctx.stroke();
+angle=end;
+});
+
+text(String(total),cx,cy-5,32,'600','center');
+text('合計',cx,cy+23,13,'400','center');
+
+data.forEach((d,i)=>{
+const y=top+available+20+i*24;
+pill(p,y-5,10,10,palette[i%palette.length]);
+text(d.name,p+22,y,15);
+text((d.v/total*100).toFixed(1)+'%',W-p,y,15,'500','right');
+});
+}
+}
+
+document.querySelectorAll('input,textarea,select').forEach(el=>{
+el.addEventListener('input',draw);
+el.addEventListener('change',draw);
+});
+
+$('save').addEventListener('click',()=>{
+canvas.toBlob(blob=>{
+if(!blob)return;
+const url=URL.createObjectURL(blob);
+const a=document.createElement('a');
+a.href=url;
+a.download='graph-studio.png';
+a.click();
+setTimeout(()=>URL.revokeObjectURL(url),10000);
+$('status').textContent='保存先をご確認ください。';
+},'image/png');
+});
+
+$('share').addEventListener('click',()=>{
+canvas.toBlob(async blob=>{
+if(!blob)return;
+const file=new File([blob],'graph-studio.png',{type:'image/png'});
+try{
+if(navigator.canShare&&navigator.canShare({files:[file]})){
+await navigator.share({files:[file]});
+}else{
+$('status').textContent='共有非対応の場合はPNG保存をご利用ください。';
+}
+}catch(e){
+if(e.name!=='AbortError')$('status').textContent='PNG保存をご利用ください。';
+}
+},'image/png');
+});
+
+draw();
+</script>
+</body>
+</html>
