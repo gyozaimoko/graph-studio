@@ -279,5 +279,55 @@ if(e.name!=='AbortError')$('status').textContent='PNG保存をご利用くださ
 
 draw();
 </script>
+ 
+<script>
+(function(){
+  const picker = document.getElementById('color');
+  const hex = document.createElement('input');
+
+  hex.type = 'text';
+  hex.value = picker.value.toUpperCase();
+  hex.placeholder = '#D3A04C';
+  hex.maxLength = 7;
+  hex.autocomplete = 'off';
+  hex.spellcheck = false;
+  hex.style.marginTop = '8px';
+  hex.setAttribute('aria-label', 'カラーコード');
+
+  const note = document.createElement('p');
+  note.className = 'note';
+  note.textContent = 'カラーコードを直接入力できます（例：#D3A04C）';
+
+  picker.after(hex, note);
+
+  hex.addEventListener('input', function(){
+    let value = hex.value.trim();
+    if (!value.startsWith('#')) value = '#' + value;
+
+    if (/^#[0-9a-fA-F]{6}$/.test(value)){
+      picker.value = value;
+      hex.style.borderColor = '#ddd';
+      draw();
+    } else {
+      hex.style.borderColor = '#d3a04c';
+    }
+  });
+
+  hex.addEventListener('blur', function(){
+    hex.value = picker.value.toUpperCase();
+    hex.style.borderColor = '#ddd';
+  });
+
+  picker.addEventListener('input', function(){
+    hex.value = picker.value.toUpperCase();
+  });
+
+  const originalSetColor = window.setColor;
+  window.setColor = function(color){
+    originalSetColor(color);
+    hex.value = picker.value.toUpperCase();
+  };
+})();
+</script>
 </body>
 </html>
