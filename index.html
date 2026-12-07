@@ -1,85 +1,61 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
- <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Graph Studio</title>
 <style>
 *{box-sizing:border-box}
-body{
-margin:0;background:#f5f5f2;color:#292c29;
-font-family:-apple-system,BlinkMacSystemFont,
-"Hiragino Sans",sans-serif;
-}
+body{margin:0;background:#f5f5f2;color:#292c29;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif}
 main{max-width:850px;margin:auto;padding:24px 16px 60px}
 h1{font-size:30px;letter-spacing:-1px;margin:0}
 .sub{color:#888;font-size:12px;letter-spacing:2px}
-section{
-background:white;border:1px solid #e5e5df;
-border-radius:18px;padding:20px;margin-top:20px;
-}
+section{background:white;border:1px solid #e5e5df;border-radius:18px;padding:20px;margin-top:20px}
 label{display:block;font-size:13px;font-weight:600;margin:16px 0 8px}
-input,textarea,select,button{
-font:inherit;width:100%;border-radius:10px;
-border:1px solid #ddd;padding:12px;
-}
+input,textarea,select,button{font:inherit;width:100%;border-radius:10px;border:1px solid #ddd;padding:12px}
 input,textarea,select{background:#fafaf8;color:#292c29}
 textarea{min-height:130px;resize:vertical;line-height:1.7}
 input[type=color]{height:48px;padding:5px}
 input[type=range]{padding:0;accent-color:#777}
-input[type=checkbox]{width:auto}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+input[type=checkbox]{width:auto;accent-color:#303a33}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
 .colors{display:flex;gap:12px;margin:12px 0}
-.swatch{
-width:36px;height:36px;border-radius:50%;
-border:2px solid white;box-shadow:0 0 0 1px #ddd;padding:0;
-}
+.swatch{width:36px;height:36px;border-radius:50%;border:2px solid white;box-shadow:0 0 0 1px #ddd;padding:0}
 canvas{display:block;width:100%;height:auto}
-.preview{
-overflow:hidden;border-radius:12px;
-background-color:#fff;
-background-image:conic-gradient(#eee 25%,white 0 50%,#eee 0 75%,white 0);
-background-size:20px 20px;
-}
+.preview{overflow:hidden;border-radius:12px;background-color:#fff;background-image:conic-gradient(#eee 25%,white 0 50%,#eee 0 75%,white 0);background-size:20px 20px}
 button{cursor:pointer}
-.primary{
-background:#303a33;color:white;
-border:0;font-weight:600;margin-top:14px;
-}
+.primary{background:#303a33;color:white;border:0;font-weight:600;margin-top:14px}
 .secondary{background:white;margin-top:10px}
 .note{font-size:12px;color:#888;line-height:1.7}
 #status{font-size:13px;color:#555}
+.settings{border-top:1px solid #e5e5df;margin-top:22px;padding-top:18px}
+.settings h2{font-size:15px;margin:0 0 6px}
+.checks label{display:flex;align-items:center;gap:8px;margin:8px 0;min-height:32px}
+.checks input{margin:0;flex-shrink:0}
+.warning{font-size:13px;color:#a33d26;line-height:1.6}
+button:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
 </style>
 </head>
 <body>
 <main>
 <h1>Graph Studio</h1>
 <p class="sub">SIMPLE DATA VISUALIZATION</p>
-
 <section>
-<label>グラフの種類</label>
-<select id="type">
-<option value="bar">横棒グラフ</option>
-<option value="donut">ドーナツグラフ</option>
-</select>
-
-<label>タイトル</label>
+<label for="type">グラフの種類</label>
+<select id="type"><option value="bar">横棒グラフ</option><option value="donut">ドーナツグラフ</option></select>
+<label for="title">タイトル</label>
 <input id="title" value="作用機構別の成分数">
-
-<label>データ（項目名, 数値）</label>
+<label for="data">データ（項目名, 数値）</label>
 <textarea id="data">PPO阻害,8
 HPPD阻害,5
 ALS阻害,4
 その他,3</textarea>
-
 <p class="note">Excelからの2列コピーにも対応しています。</p>
-
-<label>メインカラー</label>
+<label for="color">メインカラー</label>
 <input type="color" id="color" value="#d3a04c">
-
 <div class="colors">
 <button class="swatch" aria-label="マスタード" style="background:#d3a04c" onclick="setColor('#d3a04c')"></button>
 <button class="swatch" aria-label="グリーン" style="background:#548b74" onclick="setColor('#548b74')"></button>
@@ -87,59 +63,58 @@ ALS阻害,4
 <button class="swatch" aria-label="グレー" style="background:#777777" onclick="setColor('#777777')"></button>
 <button class="swatch" aria-label="パープル" style="background:#a77b9d" onclick="setColor('#a77b9d')"></button>
 </div>
-
-<label>棒・リングの太さ</label>
+<label for="thickness">棒・リングの太さ</label>
 <input type="range" id="thickness" min="4" max="32" value="9">
-
-<label>余白</label>
+<label for="padding">余白</label>
 <input type="range" id="padding" min="25" max="100" value="55">
-
 <div class="grid">
-<div>
-<label>画像サイズ</label>
-<select id="ratio">
-<option value="1">正方形 1:1</option>
-<option value="1.25">縦長 4:5</option>
-<option value="0.75">横長 4:3</option>
-</select>
+<div><label for="ratio">画像サイズ</label><select id="ratio"><option value="1">正方形 1:1</option><option value="1.25">縦長 4:5</option><option value="0.75">横長 4:3</option></select></div>
+<div><label for="bg">背景</label><select id="bg"><option value="white">白</option><option value="transparent">透明</option></select></div>
 </div>
-<div>
-<label>背景</label>
-<select id="bg">
-<option value="white">白</option>
-<option value="transparent">透明</option>
-</select>
+<label><input type="checkbox" id="sort" checked> 数値の大きい順に並べる</label>
+<div class="settings">
+<h2>数値設定</h2>
+<div id="maxSettings">
+<label for="maxMode">グラフの最大値</label>
+<select id="maxMode"><option value="auto">自動</option><option value="manual">手動</option></select>
+<div id="manualSettings" hidden><label for="manualMax">最大値を入力</label><input id="manualMax" type="number" inputmode="decimal" min="0" step="any" value="100"></div>
+<p class="note" id="maxInfo"></p>
+<p class="warning" id="maxWarning" role="alert" hidden></p>
 </div>
+<div class="grid">
+<div><label for="unit">単位</label><input id="unit" type="text" placeholder="%, kg, 万円など"></div>
+<div><label for="digits">小数点以下の桁数</label><select id="digits"><option value="auto">自動</option><option value="0">0桁</option><option value="1">1桁</option><option value="2">2桁</option><option value="3">3桁</option></select></div>
 </div>
-
-<label>
-<input type="checkbox" id="sort" checked>
- 数値の大きい順に並べる
-</label>
+<p class="note" id="donutNote" hidden>単位は中央の合計値に使用します。構成比は%で表示します。</p>
+</div>
+<div class="settings">
+<h2>表示設定</h2>
+<div class="grid checks">
+<label><input type="checkbox" id="showTitle" checked> タイトル</label>
+<label><input type="checkbox" id="showName" checked> 項目名</label>
+<label><input type="checkbox" id="showValue" checked> 数値</label>
+<label><input type="checkbox" id="showUnit" checked> 単位</label>
+<label id="trackSetting"><input type="checkbox" id="showTrack" checked> トラック</label>
+</div>
+<p class="note">文字を非表示にしても、グラフの位置や間隔は変わりません。</p>
+</div>
 </section>
-
 <section>
 <p class="sub">LIVE PREVIEW</p>
-<div class="preview">
-<canvas id="chart"></canvas>
-</div>
+<div class="preview"><canvas id="chart"></canvas></div>
+<p class="warning" id="previewWarning" role="status" hidden></p>
 <button class="primary" id="save">高解像度PNGを保存</button>
 <button class="secondary" id="share">画像を共有する</button>
 <p id="status" role="status"></p>
 <p class="note">画像を保存してCanvaに取り込めます。</p>
 </section>
 </main>
-
 <script>
 const $=id=>document.getElementById(id);
 const canvas=$('chart');
 const ctx=canvas.getContext('2d');
-
-function setColor(color){
-$('color').value=color;
-draw();
-}
-
+let exportBlocked=false;
+function setColor(color){$('color').value=color;draw();}
 function getData(){
 let data=$('data').value.split(/\r?\n/).map(line=>{
 const a=line.trim().split(/[,，\t]/);
@@ -148,67 +123,76 @@ return {name:(a[0]||'').trim(),v:Number(a[1])};
 if($('sort').checked)data.sort((a,b)=>b.v-a.v);
 return data;
 }
-
 function pill(x,y,w,h,color){
 if(w<=0||h<=0)return;
 let r=Math.min(w/2,h/2);
-ctx.beginPath();
-ctx.moveTo(x+r,y);
-ctx.arcTo(x+w,y,x+w,y+h,r);
-ctx.arcTo(x+w,y+h,x,y+h,r);
-ctx.arcTo(x,y+h,x,y,r);
-ctx.arcTo(x,y,x+w,y,r);
-ctx.closePath();
-ctx.fillStyle=color;
-ctx.fill();
+ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();ctx.fillStyle=color;ctx.fill();
 }
-
 function text(str,x,y,size,weight='400',align='left'){
-ctx.font=weight+' '+size+'px -apple-system, "Hiragino Sans", sans-serif';
-ctx.fillStyle='#292c29';
-ctx.textAlign=align;
-ctx.textBaseline='middle';
-ctx.fillText(str,x,y);
+ctx.font=weight+' '+size+'px -apple-system, "Hiragino Sans", sans-serif';ctx.fillStyle='#292c29';ctx.textAlign=align;ctx.textBaseline='middle';ctx.fillText(str,x,y);
 }
-
+function formatNumber(v,percentage=false){
+const digits=$('digits').value;
+if(digits==='auto')return percentage?v.toFixed(1):String(Number(v.toPrecision(15)));
+return v.toFixed(Number(digits));
+}
+function withUnit(v){return formatNumber(v)+($('showUnit').checked?$('unit').value:'');}
+function updateSettings(data,isBar){
+$('maxSettings').hidden=!isBar;
+$('trackSetting').hidden=!isBar;
+$('donutNote').hidden=isBar;
+$('showUnit').disabled=!$('showValue').checked;
+const manual=isBar&&$('maxMode').value==='manual';
+$('manualSettings').hidden=!manual;
+const highest=data.reduce((m,d)=>Math.max(m,d.v),0);
+const autoMax=highest>0?highest:1;
+const raw=$('manualMax').value;
+const requested=Number(raw);
+const invalid=manual&&(!raw.trim()||!Number.isFinite(requested)||requested<=0||requested<highest);
+const max=manual&&!invalid?requested:autoMax;
+$('maxInfo').textContent='データ内の最大値：'+highest+' ／ 描画の最大値：'+max;
+const warning=invalid?'最大値には0より大きく、データ内の最大値（'+highest+'）以上の数値を入力してください。':'';
+$('maxWarning').textContent=warning;
+$('maxWarning').hidden=!invalid;
+$('manualMax').setAttribute('aria-invalid',String(invalid));
+$('previewWarning').textContent=invalid?'最大値が無効です。自動設定で仮表示しています。保存・共有するには最大値を修正してください。':'';
+$('previewWarning').hidden=!invalid;
+exportBlocked=invalid;
+$('save').disabled=invalid;
+$('share').disabled=invalid;
+return max;
+}
 function draw(){
 const W=600;
 const H=W*Number($('ratio').value);
 const scale=4;
-canvas.width=W*scale;
-canvas.height=H*scale;
-ctx.setTransform(scale,0,0,scale,0,0);
-ctx.clearRect(0,0,W,H);
-
-if($('bg').value==='white'){
-ctx.fillStyle='#ffffff';
-ctx.fillRect(0,0,W,H);
-}
-
+canvas.width=W*scale;canvas.height=H*scale;
+ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,W,H);
+if($('bg').value==='white'){ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);}
 const p=Number($('padding').value);
 const color=$('color').value;
 const thick=Number($('thickness').value);
 const data=getData();
 const title=$('title').value;
-
-if(title)text(title,p,p+12,24,'600');
+const isBar=$('type').value==='bar';
+const max=updateSettings(data,isBar);
+const showName=$('showName').checked;
+const showValue=$('showValue').checked;
+if(title&&$('showTitle').checked)text(title,p,p+12,24,'600');
 if(!data.length)return;
-
+// Always calculate layout from the original title and data, not visibility.
 const top=p+(title?65:10);
-
-if($('type').value==='bar'){
-const max=Math.max(...data.map(d=>d.v),1);
+if(isBar){
 const step=(H-top-p)/data.length;
 const width=W-2*p;
 const font=Math.min(19,step*0.35);
 const barH=Math.min(thick,step*0.28);
-
 data.forEach((d,i)=>{
 const y=top+i*step;
-text(d.name,p,y+font/2,font,'500');
-text(String(d.v),W-p,y+font/2,font,'600','right');
-pill(p,y+font+12,width,barH,'#eeeeeb');
-pill(p,y+font+12,width*d.v/max,barH,color);
+if(showName)text(d.name,p,y+font/2,font,'500');
+if(showValue)text(withUnit(d.v),W-p,y+font/2,font,'600','right');
+if($('showTrack').checked)pill(p,y+font+12,width,barH,'#eeeeeb');
+pill(p,y+font+12,width*(d.v/max),barH,color);
 });
 }else{
 const total=data.reduce((s,d)=>s+d.v,0);
@@ -216,118 +200,56 @@ const palette=[color,'#91aaa0','#a9b7c5','#c9c2ae','#d8d8d4','#8a929c'];
 const legendHeight=data.length*24;
 const available=H-top-p-legendHeight-20;
 const r=Math.min((W-2*p)/2-15,available/2-10);
-
-if(r<=0||total<=0)return;
-
+if(r<=0||total<=0||!Number.isFinite(total))return;
 const cx=W/2,cy=top+available/2;
 let angle=-Math.PI/2;
-
 data.forEach((d,i)=>{
 const end=angle+2*Math.PI*d.v/total;
-ctx.beginPath();
-ctx.arc(cx,cy,r,angle,end);
-ctx.strokeStyle=palette[i%palette.length];
-ctx.lineWidth=Math.min(thick*2,r*0.6);
-ctx.stroke();
-angle=end;
+ctx.beginPath();ctx.arc(cx,cy,r,angle,end);ctx.strokeStyle=palette[i%palette.length];ctx.lineWidth=Math.min(thick*2,r*0.6);ctx.stroke();angle=end;
 });
-
-text(String(total),cx,cy-5,32,'600','center');
-text('合計',cx,cy+23,13,'400','center');
-
+if(showValue)text(withUnit(total),cx,cy-5,32,'600','center');
+if(showName)text('合計',cx,cy+23,13,'400','center');
 data.forEach((d,i)=>{
 const y=top+available+20+i*24;
-pill(p,y-5,10,10,palette[i%palette.length]);
-text(d.name,p+22,y,15);
-text((d.v/total*100).toFixed(1)+'%',W-p,y,15,'500','right');
+if(showName||showValue)pill(p,y-5,10,10,palette[i%palette.length]);
+if(showName)text(d.name,p+22,y,15);
+if(showValue)text(formatNumber(d.v/total*100,true)+'%',W-p,y,15,'500','right');
 });
 }
 }
-
 document.querySelectorAll('input,textarea,select').forEach(el=>{
-el.addEventListener('input',draw);
-el.addEventListener('change',draw);
+el.addEventListener('input',draw);el.addEventListener('change',draw);
 });
-
 $('save').addEventListener('click',()=>{
+if(exportBlocked)return;
 canvas.toBlob(blob=>{
 if(!blob)return;
-const url=URL.createObjectURL(blob);
-const a=document.createElement('a');
-a.href=url;
-a.download='graph-studio.png';
-a.click();
-setTimeout(()=>URL.revokeObjectURL(url),10000);
-$('status').textContent='保存先をご確認ください。';
+const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='graph-studio.png';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);$('status').textContent='保存先をご確認ください。';
 },'image/png');
 });
-
 $('share').addEventListener('click',()=>{
+if(exportBlocked)return;
 canvas.toBlob(async blob=>{
 if(!blob)return;
 const file=new File([blob],'graph-studio.png',{type:'image/png'});
-try{
-if(navigator.canShare&&navigator.canShare({files:[file]})){
-await navigator.share({files:[file]});
-}else{
-$('status').textContent='共有非対応の場合はPNG保存をご利用ください。';
-}
-}catch(e){
-if(e.name!=='AbortError')$('status').textContent='PNG保存をご利用ください。';
-}
+try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});}else{$('status').textContent='共有非対応の場合はPNG保存をご利用ください。';}}
+catch(e){if(e.name!=='AbortError')$('status').textContent='PNG保存をご利用ください。';}
 },'image/png');
 });
-
 draw();
 </script>
- 
 <script>
 (function(){
-  const picker = document.getElementById('color');
-  const hex = document.createElement('input');
-
-  hex.type = 'text';
-  hex.value = picker.value.toUpperCase();
-  hex.placeholder = '#D3A04C';
-  hex.maxLength = 7;
-  hex.autocomplete = 'off';
-  hex.spellcheck = false;
-  hex.style.marginTop = '8px';
-  hex.setAttribute('aria-label', 'カラーコード');
-
-  const note = document.createElement('p');
-  note.className = 'note';
-  note.textContent = 'カラーコードを直接入力できます（例：#D3A04C）';
-
-  picker.after(hex, note);
-
-  hex.addEventListener('input', function(){
-    let value = hex.value.trim();
-    if (!value.startsWith('#')) value = '#' + value;
-
-    if (/^#[0-9a-fA-F]{6}$/.test(value)){
-      picker.value = value;
-      hex.style.borderColor = '#ddd';
-      draw();
-    } else {
-      hex.style.borderColor = '#d3a04c';
-    }
-  });
-
-  hex.addEventListener('blur', function(){
-    hex.value = picker.value.toUpperCase();
-    hex.style.borderColor = '#ddd';
-  });
-
-  picker.addEventListener('input', function(){
-    hex.value = picker.value.toUpperCase();
-  });
-
-  const originalSetColor = window.setColor;
-  window.setColor = function(color){
-    originalSetColor(color);
-    hex.value = picker.value.toUpperCase();
-  };
+const picker=document.getElementById('color');
+const hex=document.createElement('input');
+hex.type='text';hex.value=picker.value.toUpperCase();hex.placeholder='#D3A04C';hex.maxLength=7;hex.autocomplete='off';hex.spellcheck=false;hex.style.marginTop='8px';hex.setAttribute('aria-label','カラーコード');
+const note=document.createElement('p');note.className='note';note.textContent='カラーコードを直接入力できます（例：#D3A04C）';
+picker.after(hex,note);
+hex.addEventListener('input',function(){let value=hex.value.trim();if(!value.startsWith('#'))value='#'+value;if(/^#[0-9a-fA-F]{6}$/.test(value)){picker.value=value;hex.style.borderColor='#ddd';draw();}else{hex.style.borderColor='#d3a04c';}});
+hex.addEventListener('blur',function(){hex.value=picker.value.toUpperCase();hex.style.borderColor='#ddd';});
+picker.addEventListener('input',function(){hex.value=picker.value.toUpperCase();});
+const originalSetColor=window.setColor;
+window.setColor=function(color){originalSetColor(color);hex.value=picker.value.toUpperCase();};
 })();
 </script>
 </body>
