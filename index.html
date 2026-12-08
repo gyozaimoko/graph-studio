@@ -36,6 +36,7 @@ button{cursor:pointer}
 .checks input{margin:0;flex-shrink:0}
 .warning{font-size:13px;color:#a33d26;line-height:1.6}
 button:disabled{opacity:.45;cursor:default}
+ .series-row{display:grid;grid-template-columns:minmax(0,1fr) 60px 112px;gap:8px;align-items:center;margin:8px 0}.series-row input{min-width:0;padding:8px}.series-row span{overflow-wrap:anywhere;font-size:14px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -45,15 +46,20 @@ button:disabled{opacity:.45;cursor:default}
 <p class="sub">SIMPLE DATA VISUALIZATION</p>
 <section>
 <label for="type">グラフの種類</label>
-<select id="type"><option value="bar">横棒グラフ</option><option value="donut">ドーナツグラフ</option></select>
+<select id="type"><option value="bar">横棒グラフ</option><option value="donut">ドーナツグラフ</option><option value="stack">積み上げ横棒グラフ</option><option value="percent">100％積み上げ横棒グラフ</option></select>
 <label for="title">タイトル</label>
 <input id="title" value="作用機構別の成分数">
-<label for="data">データ（項目名, 数値）</label>
+<label id="dataLabel" for="data">データ（項目名, 数値）</label>
 <textarea id="data">PPO阻害,8
 HPPD阻害,5
 ALS阻害,4
 その他,3</textarea>
-<p class="note">Excelからの2列コピーにも対応しています。</p>
+<p class="note" id="dataNote">Excelからの2列コピーにも対応しています。</p>
+<div id="stackInput" hidden><label for="stackData">データ（1行目は系列名）</label><textarea id="stackData">年度,米,小麦,その他
+2022年,45,30,25
+2023年,35,25,20
+2024年,20,35,10</textarea><p class="note">Excelから見出しを含む表をコピーできます。空欄は0として扱います。系列は列の追加・削除で変更できます。</p></div>
+<div id="mainColor">
 <label for="color">メインカラー</label>
 <input type="color" id="color" value="#d3a04c">
 <div class="colors">
@@ -63,6 +69,7 @@ ALS阻害,4
 <button class="swatch" aria-label="グレー" style="background:#777777" onclick="setColor('#777777')"></button>
 <button class="swatch" aria-label="パープル" style="background:#a77b9d" onclick="setColor('#a77b9d')"></button>
 </div>
+</div><div id="seriesSettings" hidden><label>個別カラー</label><div id="seriesColors"></div></div>
 <label for="thickness">棒・リングの太さ</label>
 <input type="range" id="thickness" min="4" max="32" value="9">
 <label for="padding">余白</label>
@@ -96,6 +103,7 @@ ALS阻害,4
 <label><input type="checkbox" id="showUnit" checked> 単位</label>
 <label id="trackSetting"><input type="checkbox" id="showTrack" checked> トラック</label>
 </div>
+<div id="stackSettings" hidden><label for="segmentMode">内訳の数値ラベル</label><select id="segmentMode"><option value="auto">グラフに合わせる</option><option value="value">実数</option><option value="percent">割合</option><option value="none">非表示</option></select><div class="grid checks"><label><input type="checkbox" id="showTotal" checked> 合計値</label><label><input type="checkbox" id="showLegend" checked> 凡例</label></div><p class="note">狭い区画の数値は重なり防止のため省略します。</p></div>
 <p class="note">文字を非表示にしても、グラフの位置や間隔は変わりません。</p>
 </div>
 </section>
@@ -140,7 +148,7 @@ function withUnit(v){return formatNumber(v)+($('showUnit').checked?$('unit').val
 function updateSettings(data,isBar){
 $('maxSettings').hidden=!isBar;
 $('trackSetting').hidden=!isBar;
-$('donutNote').hidden=isBar;
+$('donutNote').hidden=$('type').value!=='donut';
 $('showUnit').disabled=!$('showValue').checked;
 const manual=isBar&&$('maxMode').value==='manual';
 $('manualSettings').hidden=!manual;
@@ -162,6 +170,81 @@ $('save').disabled=invalid;
 $('share').disabled=invalid;
 return max;
 }
+
+const basePalette=['#d3a04c','#91aaa0','#a9b7c5','#c9c2ae','#d8d8d4','#8a929c','#788b7d','#a77b9d'];
+const colorMaps={stack:new Map(),donut:new Map()};
+let colorSignature='';
+function seriesColor(group,name){return colorMaps[group].get(name)||basePalette[0];}
+function updateTypeUI(kind,parsed,data){
+ const stacked=!!parsed, multi=stacked||kind==='donut';
+ $('dataLabel').hidden=$('data').hidden=$('dataNote').hidden=stacked;
+ $('stackInput').hidden=$('stackSettings').hidden=!stacked;
+ $('mainColor').hidden=multi;$('seriesSettings').hidden=!multi;
+ if(!multi){colorSignature='';return;}
+ const group=stacked?'stack':'donut';
+ const names=stacked?parsed.names:[...new Set(data.map(d=>d.name))];
+ names.forEach((n,i)=>{if(!colorMaps[group].has(n))colorMaps[group].set(n,i===0?$('color').value:basePalette[i%basePalette.length]);});
+ const signature=JSON.stringify([group,names]);
+ if(signature===colorSignature)return;
+ colorSignature=signature;$('seriesColors').replaceChildren();
+ names.forEach(name=>{
+ const row=document.createElement('div');row.className='series-row';
+ const label=document.createElement('span');label.textContent=name;
+ const picker=document.createElement('input');picker.type='color';picker.value=seriesColor(group,name);picker.setAttribute('aria-label',name+'の色');
+ const hex=document.createElement('input');hex.type='text';hex.value=picker.value.toUpperCase();hex.maxLength=7;hex.setAttribute('aria-label',name+'のカラーコード');hex.spellcheck=false;
+ picker.addEventListener('input',()=>{colorMaps[group].set(name,picker.value);hex.value=picker.value.toUpperCase();draw();});
+ hex.addEventListener('input',()=>{let v=hex.value.trim();if(!v.startsWith('#'))v='#'+v;if(/^#[0-9a-f]{6}$/i.test(v)){colorMaps[group].set(name,v);picker.value=v;draw();}});
+ hex.addEventListener('blur',()=>{hex.value=seriesColor(group,name).toUpperCase();});
+ row.append(label,picker,hex);$('seriesColors').append(row);
+ });
+}
+function parseStack(){
+ const lines=$('stackData').value.split(/\r?\n/).filter(l=>l.trim());
+ const split=l=>l.split(l.includes('\t')?'\t':/[,，]/).map(x=>x.trim());
+ const names=lines.length?split(lines[0]).slice(1):[];
+ const fail=error=>({names:[],rows:[],error});
+ if(!names.length||names.some(n=>!n)||new Set(names).size!==names.length)return fail('1行目に重複のない系列名を入力してください。');
+ const rows=[];
+ for(const line of lines.slice(1)){
+ const cells=split(line);if(!cells[0]||cells.length!==names.length+1)return fail('各行の列数を見出しと合わせてください。');
+ const values=cells.slice(1).map(Number);const v=values.reduce((a,b)=>a+b,0);
+ if(values.some(x=>!Number.isFinite(x)||x<0)||!Number.isFinite(v))return fail('数値は0以上の有限の数にしてください。');
+ rows.push({name:cells[0],values,v});
+ }
+ if(!rows.length)return fail('データを1行以上入力してください。');
+ if($('sort').checked)rows.sort((a,b)=>b.v-a.v);
+ return {names,rows,error:''};
+}
+function blockExport(message){exportBlocked=true;$('save').disabled=$('share').disabled=true;$('previewWarning').textContent=message;$('previewWarning').hidden=false;}
+function drawStack(data,names,kind,W,H,p,top,thick,max,showName,showValue){
+ const percent=kind==='percent', width=W-2*p;
+ const legendH=names.length*22+16;
+ const step=(H-top-p-legendH)/data.length;
+ if(step<18){blockExport('項目・系列が多すぎます。画像サイズや余白を調整してください。');return;}
+ const font=Math.min(19,step*.35),barH=Math.min(thick,step*.28);
+ const labelMode=$('segmentMode').value;
+ data.forEach((d,i)=>{
+ const y=top+i*step,by=y+font+8, denom=percent?d.v:max;
+ if(showName)text(d.name,p,y+font/2,font,'500');
+ if(showValue&&$('showTotal').checked)text(withUnit(d.v),W-p,y+font/2,font,'600','right');
+ if($('showTrack').checked)pill(p,by,width,barH,'#eeeeeb');
+ if(denom<=0||d.v<=0)return;
+ const full=Math.min(width,width*d.v/denom),r=Math.min(full/2,barH/2);
+ ctx.save();ctx.beginPath();ctx.moveTo(p+r,by);ctx.arcTo(p+full,by,p+full,by+barH,r);ctx.arcTo(p+full,by+barH,p,by+barH,r);ctx.arcTo(p,by+barH,p,by,r);ctx.arcTo(p,by,p+full,by,r);ctx.closePath();ctx.clip();
+ let x=p;
+ d.values.forEach((v,j)=>{
+ const w=full*v/d.v,c=seriesColor('stack',names[j]);ctx.fillStyle=c;ctx.fillRect(x,by,w,barH);
+ if(v>0&&showValue&&labelMode!=='none'){
+ const usePct=labelMode==='percent'||(labelMode==='auto'&&percent);
+ const str=usePct?formatNumber(v/d.v*100,true)+($('showUnit').checked?'%':''):withUnit(v);
+ const fs=Math.min(14,barH-3);ctx.font='500 '+fs+'px sans-serif';
+ if(fs>=8&&ctx.measureText(str).width+8<=w){const rgb=c.slice(1).match(/../g).map(a=>parseInt(a,16)/255).map(a=>a<=.04045?a/12.92:((a+.055)/1.055)**2.4);const lum=.2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];ctx.fillStyle=lum>.179?'#000':'#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(str,x+w/2,by+barH/2);}
+ }x+=w;
+ });ctx.restore();
+ });
+ if($('showLegend').checked)names.forEach((name,i)=>{const y=H-p-legendH+18+i*22;pill(p,y-5,10,10,seriesColor('stack',name));text(name,p+20,y,14);});
+}
+
 function draw(){
 const W=600;
 const H=W*Number($('ratio').value);
@@ -172,17 +255,24 @@ if($('bg').value==='white'){ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);}
 const p=Number($('padding').value);
 const color=$('color').value;
 const thick=Number($('thickness').value);
-const data=getData();
+const kind=$('type').value;
+const stacked=kind==='stack'||kind==='percent';
+const parsed=stacked?parseStack():null;
+const data=stacked?parsed.rows:getData();
+updateTypeUI(kind,parsed,data);
 const title=$('title').value;
 const isBar=$('type').value==='bar';
-const max=updateSettings(data,isBar);
+const max=updateSettings(data,isBar||kind==='stack');
+if(kind==='percent'){$('trackSetting').hidden=false;$('donutNote').hidden=true;}
+if(stacked && parsed.error){blockExport(parsed.error);return;}
 const showName=$('showName').checked;
 const showValue=$('showValue').checked;
 if(title&&$('showTitle').checked)text(title,p,p+12,24,'600');
-if(!data.length)return;
+if(!data.length){blockExport('有効なデータを入力してください。');return;}
 // Always calculate layout from the original title and data, not visibility.
 const top=p+(title?65:10);
-if(isBar){
+if(stacked){drawStack(data,parsed.names,kind,W,H,p,top,thick,max,showName,showValue);}
+else if(isBar){
 const step=(H-top-p)/data.length;
 const width=W-2*p;
 const font=Math.min(19,step*0.35);
@@ -196,11 +286,11 @@ pill(p,y+font+12,width*(d.v/max),barH,color);
 });
 }else{
 const total=data.reduce((s,d)=>s+d.v,0);
-const palette=[color,'#91aaa0','#a9b7c5','#c9c2ae','#d8d8d4','#8a929c'];
+const palette=data.map(d=>seriesColor('donut',d.name));
 const legendHeight=data.length*24;
 const available=H-top-p-legendHeight-20;
 const r=Math.min((W-2*p)/2-15,available/2-10);
-if(r<=0||total<=0||!Number.isFinite(total))return;
+if(r<=0||total<=0||!Number.isFinite(total)){blockExport('ドーナツを描画できません。データや余白を確認してください。');return;}
 const cx=W/2,cy=top+available/2;
 let angle=-Math.PI/2;
 data.forEach((d,i)=>{
