@@ -104,7 +104,7 @@ ALS阻害,4
 <label id="trackSetting"><input type="checkbox" id="showTrack" checked> トラック</label>
 </div>
 <div id="stackSettings" hidden><label for="segmentMode">内訳の数値ラベル</label><select id="segmentMode"><option value="auto">グラフに合わせる</option><option value="value">実数</option><option value="percent">割合</option><option value="none">非表示</option></select><div class="grid checks"><label><input type="checkbox" id="showTotal" checked> 合計値</label><label><input type="checkbox" id="showLegend" checked> 凡例</label></div><p class="note">狭い区画の数値は重なり防止のため省略します。</p></div>
-<p class="note">文字を非表示にしても、グラフの位置や間隔は変わりません。</p>
+<p class="note">文字を非表示にしても、グラフの位置や間隔は変わりません（積み上げグラフの凡例を除く）。</p>
 </div>
 </section>
 <section>
@@ -216,15 +216,40 @@ function parseStack(){
  return {names,rows,error:''};
 }
 function blockExport(message){exportBlocked=true;$('save').disabled=$('share').disabled=true;$('previewWarning').textContent=message;$('previewWarning').hidden=false;}
+// Shared row geometry: keep each label closer to its own bar.
+function barLayout(step,thick){
+ const font=Math.min(19,step*.35),barH=Math.min(thick,step*.28);
+ const remaining=step-font-barH;
+ const gap=Math.min(6,remaining*.25);
+ return {font,barH,gap};
+}
+// Lay out the legend above the bars, wrapping by measured text width.
+function stackLegend(names,p,top,width){
+ if(!$('showLegend').checked)return {items:[],height:0};
+ ctx.font='400 14px -apple-system, "Hiragino Sans", sans-serif';
+ let x=0,row=0;const items=[];
+ for(const name of names){
+ const w=Math.min(width,18+ctx.measureText(name).width);
+ if(x>0&&x+w>width){x=0;row++;}
+ items.push({name,x:p+x,y:top+10+row*22,maxWidth:w-18});
+ x+=w+18;
+ }
+ return {items,height:(row+1)*22+10};
+}
 function drawStack(data,names,kind,W,H,p,top,thick,max,showName,showValue){
  const percent=kind==='percent', width=W-2*p;
- const legendH=names.length*22+16;
- const step=(H-top-p-legendH)/data.length;
+ const legend=stackLegend(names,p,top,width);
+ const barTop=top+legend.height;
+ const step=(H-barTop-p)/data.length;
  if(step<18){blockExport('項目・系列が多すぎます。画像サイズや余白を調整してください。');return;}
- const font=Math.min(19,step*.35),barH=Math.min(thick,step*.28);
+ const {font,barH,gap}=barLayout(step,thick);
+ legend.items.forEach(({name,x,y,maxWidth})=>{
+ pill(x,y-5,10,10,seriesColor('stack',name));
+ ctx.font='400 14px -apple-system, "Hiragino Sans", sans-serif';ctx.fillStyle='#292c29';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(name,x+18,y,maxWidth);
+ });
  const labelMode=$('segmentMode').value;
  data.forEach((d,i)=>{
- const y=top+i*step,by=y+font+8, denom=percent?d.v:max;
+ const y=barTop+i*step,by=y+font+gap, denom=percent?d.v:max;
  if(showName)text(d.name,p,y+font/2,font,'500');
  if(showValue&&$('showTotal').checked)text(withUnit(d.v),W-p,y+font/2,font,'600','right');
  if($('showTrack').checked)pill(p,by,width,barH,'#eeeeeb');
@@ -242,7 +267,6 @@ function drawStack(data,names,kind,W,H,p,top,thick,max,showName,showValue){
  }x+=w;
  });ctx.restore();
  });
- if($('showLegend').checked)names.forEach((name,i)=>{const y=H-p-legendH+18+i*22;pill(p,y-5,10,10,seriesColor('stack',name));text(name,p+20,y,14);});
 }
 
 function draw(){
@@ -275,14 +299,14 @@ if(stacked){drawStack(data,parsed.names,kind,W,H,p,top,thick,max,showName,showVa
 else if(isBar){
 const step=(H-top-p)/data.length;
 const width=W-2*p;
-const font=Math.min(19,step*0.35);
-const barH=Math.min(thick,step*0.28);
+if(step<18){blockExport('項目が多すぎます。画像サイズや余白を調整してください。');return;}
+const {font,barH,gap}=barLayout(step,thick);
 data.forEach((d,i)=>{
 const y=top+i*step;
 if(showName)text(d.name,p,y+font/2,font,'500');
 if(showValue)text(withUnit(d.v),W-p,y+font/2,font,'600','right');
-if($('showTrack').checked)pill(p,y+font+12,width,barH,'#eeeeeb');
-pill(p,y+font+12,width*(d.v/max),barH,color);
+if($('showTrack').checked)pill(p,y+font+gap,width,barH,'#eeeeeb');
+pill(p,y+font+gap,width*(d.v/max),barH,color);
 });
 }else{
 const total=data.reduce((s,d)=>s+d.v,0);
