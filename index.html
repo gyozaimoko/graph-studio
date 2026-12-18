@@ -159,6 +159,10 @@ ALS阻害,4
 <p class="sub">LIVE PREVIEW</p>
 <div class="preview"><canvas id="chart"></canvas></div>
 <p class="warning" id="previewWarning" role="status" hidden></p>
+<div id="animationControls">
+<button class="secondary" id="playAnimation" type="button">▶ アニメーションを再生</button>
+<p class="note">約1.5秒で再生します。PNG保存・共有は完成形の静止画です。</p>
+</div>
 <button class="primary" id="save">高解像度PNGを保存</button>
 <button class="secondary" id="share">画像を共有する</button>
 <p id="status" role="status"></p>
@@ -170,6 +174,41 @@ const $=id=>document.getElementById(id);
 const canvas=$('chart');
 const ctx=canvas.getContext('2d');
 let exportBlocked=false;
+let animationFrame=null;
+let isPlaying=false;
+const animationDuration=1500;
+function animationButton(){
+ $('playAnimation').textContent=isPlaying?'■ 停止して完成形を表示':'▶ アニメーションを再生';
+ $('playAnimation').disabled=exportBlocked;
+}
+function stopAnimation(){
+ if(animationFrame!==null)cancelAnimationFrame(animationFrame);
+ animationFrame=null;
+ isPlaying=false;
+}
+function draw(){
+ stopAnimation();
+ renderChart(1);
+ animationButton();
+}
+function playAnimation(){
+ if(isPlaying){draw();return;}
+ draw();
+ if(exportBlocked||$('type').value==='donut')return;
+ isPlaying=true;
+ animationButton();
+ const start=performance.now();
+ renderChart(0);
+ function frame(now){
+  if(!isPlaying)return;
+  const progress=Math.min(1,Math.max(0,(now-start)/animationDuration));
+  if(progress>=1){draw();return;}
+  renderChart(progress);
+  if(exportBlocked){draw();return;}
+  animationFrame=requestAnimationFrame(frame);
+ }
+ animationFrame=requestAnimationFrame(frame);
+}
 function setColor(color){$('color').value=color;draw();}
 function getData(){
 let data=$('data').value.split(/\r?\n/).map(line=>{
@@ -307,7 +346,7 @@ function stackLegend(names,p,top,width,reserve=false){
  }
  return {items,height:(row+1)*22+10};
 }
-function drawStack(data,names,kind,W,H,p,top,thick,max,showName,showValue){
+function drawStack(data,names,kind,W,H,p,top,thick,max,showName,showValue,progress=1){
  const percent=kind==='percent', width=W-2*p;
  const legend=stackLegend(names,p,top,width);
  const barTop=top+legend.height;
@@ -324,8 +363,8 @@ function drawStack(data,names,kind,W,H,p,top,thick,max,showName,showValue){
  if(showName)text(d.name,p,y+font/2,font,'500');
  if(showValue&&$('showTotal').checked)text(withUnit(d.v),W-p,y+font/2,font,'600','right');
  if($('showTrack').checked)pill(p,by,width,barH,'#eeeeeb');
- if(denom<=0||d.v<=0)return;
- const full=Math.min(width,width*d.v/denom),r=Math.min(full/2,barH/2);
+ if(denom<=0||d.v<=0||progress<=0)return;
+ const full=Math.min(width,width*d.v/denom)*progress,r=Math.min(full/2,barH/2);
  ctx.save();ctx.beginPath();ctx.moveTo(p+r,by);ctx.arcTo(p+full,by,p+full,by+barH,r);ctx.arcTo(p+full,by+barH,p,by+barH,r);ctx.arcTo(p,by+barH,p,by,r);ctx.arcTo(p,by,p+full,by,r);ctx.closePath();ctx.clip();
  let x=p;
  d.values.forEach((v,j)=>{
@@ -340,7 +379,7 @@ function drawStack(data,names,kind,W,H,p,top,thick,max,showName,showValue){
  });
 }
 // Grouped bars: reserve every text area regardless of visibility.
-function drawGroup(data,names,W,H,p,top,thick,max,showName,showValue){
+function drawGroup(data,names,W,H,p,top,thick,max,showName,showValue,progress=1){
  const width=W-2*p, legend=stackLegend(names,p,top,width,true);
  const inner=Number($('innerGap').value),outer=Number($('outerGap').value);
  const nameFont=18,valueFont=14,nameSpace=27;
@@ -366,7 +405,7 @@ function drawGroup(data,names,W,H,p,top,thick,max,showName,showValue){
  d.values.forEach((v,j)=>{
  const cy=y+nameSpace+j*(slot+inner)+slot/2;
  if($('showTrack').checked)pill(p,cy-thick/2,barWidth,thick,'#eeeeeb');
- pill(p,cy-thick/2,barWidth*(v/max),thick,seriesColor('group',names[j]));
+ pill(p,cy-thick/2,barWidth*(v/max)*progress,thick,seriesColor('group',names[j]));
  if(showValue)text(withUnit(v),W-p,cy,valueFont,'600','right');
  });
  });
@@ -376,7 +415,7 @@ function drawDot(x,y,r,color,ring=false){
  if(ring){ctx.strokeStyle=color;ctx.lineWidth=Math.min(2,r*.5);ctx.stroke();}
  else{ctx.fillStyle=color;ctx.fill();}
 }
-function drawDumbbell(data,names,W,H,p,top,max,showName,showValue,reference){
+function drawDumbbell(data,names,W,H,p,top,max,showName,showValue,reference,progress=1){
  const font=Number($('dumbbellFont').value),r=Number($('dotSize').value)/2;
  const lineWidth=Number($('lineWidth').value);
  const width=W-2*p,legend=stackLegend(names,p,top,width,true);
@@ -433,12 +472,15 @@ function drawDumbbell(data,names,W,H,p,top,max,showName,showValue,reference){
  const mode=$('labelPosition').value;
  data.forEach((d,i)=>{
   const cy=first+i*actualStep, xs=d.values.map(x);
+  // The first series stays fixed while the second travels along the shared scale.
+  if(progress<1)xs[1]=xs[0]+(xs[1]-xs[0])*progress;
   if(showName) text(d.name,p,cy,font,'500');
   if(xs[0]!==xs[1]){
    ctx.beginPath();ctx.moveTo(xs[0],cy);ctx.lineTo(xs[1],cy);ctx.strokeStyle=$('lineColor').value;ctx.lineWidth=lineWidth;ctx.lineCap='round';ctx.stroke();
   }
   const distance=Math.abs(xs[0]-xs[1]);
-  if(distance<r*2){
+  if(progress===0){drawDot(xs[0],cy,r,colors[0]);}
+  else if(distance<r*2){
    // Do not shift x coordinates. Preserve both series even when they coincide.
    drawDot(xs[0],cy,r,colors[0],true);
    drawDot(xs[1],cy,distance<r?r*.55:r*.85,colors[1]);
@@ -460,10 +502,11 @@ function drawDumbbell(data,names,W,H,p,top,max,showName,showValue,reference){
   });
  });
 }
-function draw(){
+function renderChart(progress=1){
 const W=600;
 const H=W*Number($('ratio').value);
-const scale=4;
+// Preview frames use a lighter canvas; a completed chart always returns to 4x PNG quality.
+const scale=progress===1?4:2;
 canvas.width=W*scale;canvas.height=H*scale;
 ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,W,H);
 if($('bg').value==='white'){ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);}
@@ -471,6 +514,7 @@ const p=Number($('padding').value);
 const color=$('color').value;
 const thick=Number($('thickness').value);
 const kind=$('type').value;
+$('animationControls').hidden=kind==='donut';
 const stacked=kind==='stack'||kind==='percent';
 const grouped=kind==='group';
 const dumbbell=kind==='dumbbell';
@@ -489,13 +533,13 @@ if(invalidRef){blockExport('基準線には0以上の有限の数を入力して
 if(kind==='percent'){$('trackSetting').hidden=false;$('donutNote').hidden=true;}
 if(parsed && parsed.error){blockExport(parsed.error);return;}
 const showName=$('showName').checked;
-const showValue=$('showValue').checked;
+const showValue=$('showValue').checked&&progress===1;
 if(title&&$('showTitle').checked)text(title,p,p+12,24,'600');
 if(!data.length){blockExport('有効なデータを入力してください。');return;}
 const top=p+(title?65:10);
-if(dumbbell){drawDumbbell(data,parsed.names,W,H,p,top,max,showName,showValue,reference);}
-else if(grouped){drawGroup(data,parsed.names,W,H,p,top,thick,max,showName,showValue);}
-else if(stacked){drawStack(data,parsed.names,kind,W,H,p,top,thick,max,showName,showValue);}
+if(dumbbell){drawDumbbell(data,parsed.names,W,H,p,top,max,showName,showValue,reference,progress);}
+else if(grouped){drawGroup(data,parsed.names,W,H,p,top,thick,max,showName,showValue,progress);}
+else if(stacked){drawStack(data,parsed.names,kind,W,H,p,top,thick,max,showName,showValue,progress);}
 else if(isBar){
 const step=(H-top-p)/data.length;
 const width=W-2*p;
@@ -506,7 +550,7 @@ const y=top+i*step;
 if(showName)text(d.name,p,y+font/2,font,'500');
 if(showValue)text(withUnit(d.v),W-p,y+font/2,font,'600','right');
 if($('showTrack').checked)pill(p,y+font+gap,width,barH,'#eeeeeb');
-pill(p,y+font+gap,width*(d.v/max),barH,color);
+pill(p,y+font+gap,width*(d.v/max)*progress,barH,color);
 });
 }else{
 const total=data.reduce((s,d)=>s+d.v,0);
@@ -541,7 +585,9 @@ $('lineHex').addEventListener('blur',()=>{$('lineHex').value=$('lineColor').valu
 document.querySelectorAll('input,textarea,select').forEach(el=>{
 el.addEventListener('input',draw);el.addEventListener('change',draw);
 });
+$('playAnimation').addEventListener('click',playAnimation);
 $('save').addEventListener('click',()=>{
+draw();
 if(exportBlocked)return;
 canvas.toBlob(blob=>{
 if(!blob)return;
@@ -549,6 +595,7 @@ const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u
 },'image/png');
 });
 $('share').addEventListener('click',()=>{
+draw();
 if(exportBlocked)return;
 canvas.toBlob(async blob=>{
 if(!blob)return;
