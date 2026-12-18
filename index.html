@@ -46,7 +46,7 @@ button:disabled{opacity:.45;cursor:default}
 <p class="sub">SIMPLE DATA VISUALIZATION</p>
 <section>
 <label for="type">グラフの種類</label>
-<select id="type"><option value="bar">横棒グラフ</option><option value="donut">ドーナツグラフ</option><option value="stack">積み上げ横棒グラフ</option><option value="percent">100％積み上げ横棒グラフ</option><option value="group">集合横棒グラフ</option></select>
+<select id="type"><option value="bar">横棒グラフ</option><option value="donut">ドーナツグラフ</option><option value="stack">積み上げ横棒グラフ</option><option value="percent">100％積み上げ横棒グラフ</option><option value="group">集合横棒グラフ</option><option value="dumbbell">ダンベル図</option></select>
 <label for="title">タイトル</label>
 <input id="title" value="作用機構別の成分数">
 <label id="dataLabel" for="data">データ（項目名, 数値）</label>
@@ -63,6 +63,20 @@ ALS阻害,4
 野菜,2.7,12.5
 畜産物,17.8,30.4
 米,21.8,20.2</textarea><p class="note">Excelから見出しを含む表をコピーできます。2系列以上に対応。空欄は0として扱います。入力順を維持します。</p></div>
+<div id="dumbbellInput" hidden>
+<label for="dumbbellData">データ（1行目は系列名）</label>
+<textarea id="dumbbellData">項目,カロリー,生産額
+オーストラリア,257,141
+カナダ,195,115
+フランス,119,74
+アメリカ,112,64
+ドイツ,81,42
+イギリス,56,62
+イタリア,51,72
+スイス,46,58
+日本,37,66</textarea>
+<p class="note">編集できるサンプルです。見出しを含むExcelの3列コピーにも対応。2系列固定、入力順で表示します。空欄と負の数は使用できません。</p>
+</div>
 <div id="mainColor">
 <label for="color">メインカラー</label>
 <input type="color" id="color" value="#d3a04c">
@@ -74,8 +88,22 @@ ALS阻害,4
 <button class="swatch" aria-label="パープル" style="background:#a77b9d" onclick="setColor('#a77b9d')"></button>
 </div>
 </div><div id="seriesSettings" hidden><label>個別カラー</label><div id="seriesColors"></div></div>
-<label for="thickness">棒・リングの太さ</label>
-<input type="range" id="thickness" min="4" max="32" value="9">
+<div id="thicknessSetting"><label for="thickness">棒・リングの太さ</label>
+<input type="range" id="thickness" min="4" max="32" value="9"></div>
+<div id="dumbbellStyle" hidden>
+<div class="grid">
+<div><label for="dotSize">丸の直径 <output id="dotSizeOut">8</output></label><input id="dotSize" type="range" min="4" max="24" value="8"></div>
+<div><label for="lineWidth">接続線の太さ <output id="lineWidthOut">2</output></label><input id="lineWidth" type="range" min="1" max="8" value="2"></div>
+</div>
+<label for="lineColor">接続線の色</label>
+<div class="grid"><input type="color" id="lineColor" value="#b8b8b8"><input id="lineHex" type="text" value="#B8B8B8" maxlength="7" aria-label="接続線のカラーコード" spellcheck="false"></div>
+<div class="grid">
+<div><label for="dumbbellFont">文字サイズ <output id="dumbbellFontOut">11</output></label><input id="dumbbellFont" type="range" min="9" max="23" value="11"></div>
+<div><label for="rowGap">項目間の余白 <output id="rowGapOut">2</output></label><input id="rowGap" type="range" min="0" max="30" value="2"></div>
+</div>
+<div class="checks"><label><input type="checkbox" id="autoRowGap" checked> 項目間隔を自動調整</label></div>
+<p class="note">自動調整を外すと間隔を手動で変更できます。項目が多い場合は縦長画像にするか、丸・文字・間隔・余白を小さくしてください。</p>
+</div>
 <div id="groupSpacing" hidden><label for="innerGap">同じ項目内の棒の間隔</label><input type="range" id="innerGap" min="0" max="20" value="6"><label for="outerGap">異なる項目間の余白</label><input type="range" id="outerGap" min="8" max="60" value="26"><p class="note">指定した間隔で描画します。収まらない場合は縦長画像にするか、余白・太さ・間隔を小さくしてください。</p></div>
 <label for="padding">余白</label>
 <input type="range" id="padding" min="25" max="100" value="55">
@@ -97,6 +125,10 @@ ALS阻害,4
 <div><label for="unit">単位</label><input id="unit" type="text" placeholder="%, kg, 万円など"></div>
 <div><label for="digits">小数点以下の桁数</label><select id="digits"><option value="auto">自動</option><option value="0">0桁</option><option value="1">1桁</option><option value="2">2桁</option><option value="3">3桁</option></select></div>
 </div>
+<div id="dumbbellReference" hidden>
+<div class="checks"><label><input type="checkbox" id="showReference" checked> 基準線を表示</label></div>
+<div id="referenceValueSetting"><label for="referenceValue">基準線の位置</label><input id="referenceValue" type="number" inputmode="decimal" min="0" step="any" value="100"></div>
+</div>
 <p class="note" id="donutNote" hidden>単位は中央の合計値に使用します。構成比は%で表示します。</p>
 </div>
 <div class="settings">
@@ -108,6 +140,16 @@ ALS阻害,4
 <label><input type="checkbox" id="showUnit" checked> 単位</label>
 <label id="trackSetting"><input type="checkbox" id="showTrack" checked> トラック</label>
 <label id="groupLegendSetting" hidden><input type="checkbox" id="showGroupLegend" checked> 凡例</label>
+</div>
+<div id="dumbbellDisplay" hidden>
+<div class="grid checks">
+<label><input type="checkbox" id="showDumbbellLegend" checked> 凡例</label>
+<label><input type="checkbox" id="showAxis"> 横軸の目盛り</label>
+<label><input type="checkbox" id="showFirstValue" checked> 第1系列の数値</label>
+<label><input type="checkbox" id="showSecondValue" checked> 第2系列の数値</label>
+</div>
+<label for="labelPosition">数値ラベルの位置</label>
+<select id="labelPosition"><option value="split">第1系列は上・第2系列は下</option><option value="reverse">第1系列は下・第2系列は上</option><option value="edge">丸の左右（収まらないときは上下）</option></select>
 </div>
 <div id="stackSettings" hidden><label for="segmentMode">内訳の数値ラベル</label><select id="segmentMode"><option value="auto">グラフに合わせる</option><option value="value">実数</option><option value="percent">割合</option><option value="none">非表示</option></select><div class="grid checks"><label><input type="checkbox" id="showTotal" checked> 合計値</label><label><input type="checkbox" id="showLegend" checked> 凡例</label></div><p class="note">狭い区画の数値は重なり防止のため省略します。</p></div>
 <p class="note">文字を非表示にしても、グラフの位置や間隔は変わりません（積み上げグラフの凡例を除く）。</p>
@@ -151,7 +193,7 @@ if(digits==='auto')return percentage?v.toFixed(1):String(Number(v.toPrecision(15
 return v.toFixed(Number(digits));
 }
 function withUnit(v){return formatNumber(v)+($('showUnit').checked?$('unit').value:'');}
-function updateSettings(data,isBar){
+function updateSettings(data,isBar,reference=null){
 $('maxSettings').hidden=!isBar;
 $('trackSetting').hidden=!isBar;
 $('donutNote').hidden=$('type').value!=='donut';
@@ -159,13 +201,14 @@ $('showUnit').disabled=!$('showValue').checked;
 const manual=isBar&&$('maxMode').value==='manual';
 $('manualSettings').hidden=!manual;
 const highest=data.reduce((m,d)=>Math.max(m,d.v),0);
-const autoMax=highest>0?highest:1;
+const requiredMax=Math.max(highest,reference===null?0:reference);
+const autoMax=requiredMax>0?requiredMax:1;
 const raw=$('manualMax').value;
 const requested=Number(raw);
-const invalid=manual&&(!raw.trim()||!Number.isFinite(requested)||requested<=0||requested<highest);
+const invalid=manual&&(!raw.trim()||!Number.isFinite(requested)||requested<=0||requested<requiredMax);
 const max=manual&&!invalid?requested:autoMax;
 $('maxInfo').textContent='データ内の最大値：'+highest+' ／ 描画の最大値：'+max;
-const warning=invalid?'最大値には0より大きく、データ内の最大値（'+highest+'）以上の数値を入力してください。':'';
+const warning=invalid?'最大値には0より大きく、'+(reference===null?'データ内の最大値':'データと基準線の最大値')+'（'+requiredMax+'）以上の数値を入力してください。':'';
 $('maxWarning').textContent=warning;
 $('maxWarning').hidden=!invalid;
 $('manualMax').setAttribute('aria-invalid',String(invalid));
@@ -177,31 +220,38 @@ $('share').disabled=invalid;
 return max;
 }
 const basePalette=['#d3a04c','#91aaa0','#a9b7c5','#c9c2ae','#d8d8d4','#8a929c','#788b7d','#a77b9d'];
-const colorMaps={stack:new Map(),donut:new Map(),group:new Map()};
+const colorMaps={stack:new Map(),donut:new Map(),group:new Map(),dumbbell:new Map()};
 let colorSignature='';
 function seriesColor(group,name){return colorMaps[group].get(name)||basePalette[0];}
 function updateTypeUI(kind,parsed,data){
- const grouped=kind==='group', stacked=kind==='stack'||kind==='percent', multi=!!parsed||kind==='donut';
+ const grouped=kind==='group', dumbbell=kind==='dumbbell', stacked=kind==='stack'||kind==='percent', multi=!!parsed||kind==='donut';
  $('dataLabel').hidden=$('data').hidden=$('dataNote').hidden=!!parsed;
  $('stackInput').hidden=$('stackSettings').hidden=!stacked;
  $('groupInput').hidden=$('groupSpacing').hidden=$('groupLegendSetting').hidden=!grouped;
- $('sortSetting').hidden=grouped;
+ $('sortSetting').hidden=grouped||dumbbell;
+ $('dumbbellInput').hidden=$('dumbbellStyle').hidden=$('dumbbellReference').hidden=$('dumbbellDisplay').hidden=!dumbbell;
+ $('thicknessSetting').hidden=dumbbell;
+ $('referenceValueSetting').hidden=!$('showReference').checked;
+ ['dotSize','lineWidth','dumbbellFont','rowGap'].forEach(id=>$(id+'Out').textContent=$(id).value);
+ $('rowGap').disabled=$('autoRowGap').checked;
+ if($('autoRowGap').checked)$('rowGapOut').textContent='自動';
  $('mainColor').hidden=multi;$('seriesSettings').hidden=!multi;
  if(!multi){colorSignature='';return;}
- const group=grouped?'group':stacked?'stack':'donut';
+ const group=dumbbell?'dumbbell':grouped?'group':stacked?'stack':'donut';
  const names=parsed?parsed.names:[...new Set(data.map(d=>d.name))];
- names.forEach((n,i)=>{if(!colorMaps[group].has(n))colorMaps[group].set(n,i===0?$('color').value:grouped&&i===1?'#658da9':basePalette[i%basePalette.length]);});
+ names.forEach((n,i)=>{const key=dumbbell?String(i):n;if(!colorMaps[group].has(key))colorMaps[group].set(key,dumbbell?(i===0?'#909090':'#d3a04c'):i===0?$('color').value:grouped&&i===1?'#658da9':basePalette[i%basePalette.length]);});
  const signature=JSON.stringify([group,names]);
  if(signature===colorSignature)return;
  colorSignature=signature;$('seriesColors').replaceChildren();
- names.forEach(name=>{
+ names.forEach((name,i)=>{
+ const key=dumbbell?String(i):name;
  const row=document.createElement('div');row.className='series-row';
  const label=document.createElement('span');label.textContent=name;
- const picker=document.createElement('input');picker.type='color';picker.value=seriesColor(group,name);picker.setAttribute('aria-label',name+'の色');
+ const picker=document.createElement('input');picker.type='color';picker.value=seriesColor(group,key);picker.setAttribute('aria-label',name+'の色');
  const hex=document.createElement('input');hex.type='text';hex.value=picker.value.toUpperCase();hex.maxLength=7;hex.setAttribute('aria-label',name+'のカラーコード');hex.spellcheck=false;
- picker.addEventListener('input',()=>{colorMaps[group].set(name,picker.value);hex.value=picker.value.toUpperCase();draw();});
- hex.addEventListener('input',()=>{let v=hex.value.trim();if(!v.startsWith('#'))v='#'+v;if(/^#[0-9a-f]{6}$/i.test(v)){colorMaps[group].set(name,v);picker.value=v;draw();}});
- hex.addEventListener('blur',()=>{hex.value=seriesColor(group,name).toUpperCase();});
+ picker.addEventListener('input',()=>{colorMaps[group].set(key,picker.value);hex.value=picker.value.toUpperCase();draw();});
+ hex.addEventListener('input',()=>{let v=hex.value.trim();if(!v.startsWith('#'))v='#'+v;if(/^#[0-9a-f]{6}$/i.test(v)){colorMaps[group].set(key,v);picker.value=v;draw();}});
+ hex.addEventListener('blur',()=>{hex.value=seriesColor(group,key).toUpperCase();});
  row.append(label,picker,hex);$('seriesColors').append(row);
  });
 }
@@ -221,6 +271,22 @@ function parseStack(grouped=false){
  if(!rows.length)return fail('データを1行以上入力してください。');
  if(!grouped&&$('sort').checked)rows.sort((a,b)=>b.v-a.v);
  return {names,rows,error:''};
+}
+function parseDumbbell(){
+ const lines=$('dumbbellData').value.split(/\r?\n/).filter(l=>l.trim());
+ const split=l=>l.split(l.includes('\t')?'\t':/[,，]/).map(x=>x.trim());
+ const fail=error=>({names:[],rows:[],error});
+ const names=lines.length?split(lines[0]).slice(1):[];
+ if(names.length!==2||names.some(n=>!n)||names[0]===names[1])return fail('1行目に異なる系列名を2つ入力してください。');
+ const rows=[];
+ for(const line of lines.slice(1)){
+  const cells=split(line);
+  if(cells.length!==3||cells.some(c=>!c))return fail('各行に項目名と2つの数値を入力してください。空欄は0として扱いません。');
+  const values=cells.slice(1).map(Number);
+  if(values.some(v=>!Number.isFinite(v)||v<0))return fail('数値は0以上の有限の数にしてください。');
+  rows.push({name:cells[0],values,v:Math.max(...values)});
+ }
+ return rows.length?{names,rows,error:''}:fail('データを1行以上入力してください。');
 }
 function blockExport(message){exportBlocked=true;$('save').disabled=$('share').disabled=true;$('previewWarning').textContent=message;$('previewWarning').hidden=false;}
 function barLayout(step,thick){
@@ -305,6 +371,95 @@ function drawGroup(data,names,W,H,p,top,thick,max,showName,showValue){
  });
  });
 }
+function drawDot(x,y,r,color,ring=false){
+ ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);
+ if(ring){ctx.strokeStyle=color;ctx.lineWidth=Math.min(2,r*.5);ctx.stroke();}
+ else{ctx.fillStyle=color;ctx.fill();}
+}
+function drawDumbbell(data,names,W,H,p,top,max,showName,showValue,reference){
+ const font=Number($('dumbbellFont').value),r=Number($('dotSize').value)/2;
+ const lineWidth=Number($('lineWidth').value);
+ const width=W-2*p,legend=stackLegend(names,p,top,width,true);
+ const colors=[seriesColor('dumbbell','0'),seriesColor('dumbbell','1')];
+ // Keep space reserved independently of label, unit, and legend visibility.
+ ctx.font='500 '+font+'px -apple-system, "Hiragino Sans", sans-serif';
+ const nameWidth=Math.max(...data.map(d=>ctx.measureText(d.name).width));
+ ctx.font='600 '+font+'px -apple-system, "Hiragino Sans", sans-serif';
+ const unit=$('unit').value;
+ let labelWidth=0;
+ data.forEach(d=>d.values.forEach(v=>{labelWidth=Math.max(labelWidth,ctx.measureText(formatNumber(v)+unit).width);}));
+ const edgePad=Math.max(r+2,labelWidth/2+2);
+ const left=p+nameWidth+12+edgePad,right=W-p-edgePad;
+ if(right-left<60){blockExport('項目名・数値・単位が長すぎます。文字サイズ、余白、単位を調整してください。');return;}
+ const plotWidth=right-left,x=v=>left+plotWidth*(v/max);
+ const refSpace=font+6;
+ const axisSpace=font+8;
+ const plotTop=top+legend.height+refSpace;
+ const plotBottom=H-p-axisSpace;
+ const rowH=2*r+2*(font+3);
+ const available=plotBottom-plotTop;
+ const gap=$('autoRowGap').checked?(data.length>1?Math.max(0,(available-data.length*rowH)/(data.length-1)):0):Number($('rowGap').value);
+ const totalH=data.length*rowH+(data.length-1)*gap;
+ if(totalH>available+1e-6){blockExport('ダンベル図が画像内に収まりません。縦長画像にするか、丸・文字・項目間隔・余白を小さくしてください。');return;}
+ // Auto uses available vertical space; manual keeps its chosen spacing.
+ const actualStep=rowH+gap;
+ const first=plotTop+(plotBottom-plotTop-totalH)/2+rowH/2;
+ const last=first+(data.length-1)*actualStep;
+ if($('showDumbbellLegend').checked) legend.items.forEach(({name,x,y,maxWidth})=>{
+  drawDot(x+5,y,5,colors[names.indexOf(name)]);
+  ctx.font='400 14px -apple-system, "Hiragino Sans", sans-serif';ctx.fillStyle='#292c29';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText(name,x+18,y,maxWidth);
+ });
+ if(reference!==null){
+  const rx=x(reference);
+  ctx.save();ctx.beginPath();ctx.setLineDash([3,4]);ctx.strokeStyle='#a6a6a6';ctx.lineWidth=1;
+  ctx.moveTo(rx,first-rowH/2);ctx.lineTo(rx,last+rowH/2);ctx.stroke();ctx.restore();
+  const str=withUnit(reference);
+  ctx.font='400 '+font+'px -apple-system, "Hiragino Sans", sans-serif';
+  const half=ctx.measureText(str).width/2;
+  if(half*2>width){blockExport('基準線ラベルが長すぎます。単位または文字サイズを調整してください。');return;}
+  ctx.fillStyle='#777777';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(str,Math.max(p+half,Math.min(W-p-half,rx)),first-rowH/2-refSpace/2);
+ }
+ if($('showAxis').checked){
+  // Prefer readable round-number ticks, e.g. 0,100,200,300.
+  const rough=max/4, power=10**Math.floor(Math.log10(rough));
+  const tickStep=[1,2,5,10].map(n=>n*power).find(n=>n>=rough);
+  let ticks=tickStep>0&&Number.isFinite(tickStep)?Array.from({length:Math.min(6,Math.floor(max/tickStep+1e-9)+1)},(_,i)=>i*tickStep):[0,max];
+  ctx.font='400 '+font+'px sans-serif';
+  const tickLabels=ticks.map(v=>formatNumber(v)+($('showUnit').checked?unit:''));
+  if(tickLabels.some(t=>ctx.measureText(t).width>plotWidth/4-3)){ticks=[0,max];}
+  ticks.forEach(v=>text(withUnit(v),x(v),last+rowH/2+axisSpace/2,font,'400','center'));
+ }
+ const mode=$('labelPosition').value;
+ data.forEach((d,i)=>{
+  const cy=first+i*actualStep, xs=d.values.map(x);
+  if(showName) text(d.name,p,cy,font,'500');
+  if(xs[0]!==xs[1]){
+   ctx.beginPath();ctx.moveTo(xs[0],cy);ctx.lineTo(xs[1],cy);ctx.strokeStyle=$('lineColor').value;ctx.lineWidth=lineWidth;ctx.lineCap='round';ctx.stroke();
+  }
+  const distance=Math.abs(xs[0]-xs[1]);
+  if(distance<r*2){
+   // Do not shift x coordinates. Preserve both series even when they coincide.
+   drawDot(xs[0],cy,r,colors[0],true);
+   drawDot(xs[1],cy,distance<r?r*.55:r*.85,colors[1]);
+  }else{
+   drawDot(xs[0],cy,r,colors[0]);drawDot(xs[1],cy,r,colors[1]);
+  }
+  const labels=d.values.map(withUnit);
+  ctx.font='600 '+font+'px -apple-system, "Hiragino Sans", sans-serif';
+  const widths=labels.map(l=>ctx.measureText(l).width);
+  const lo=xs[0]<=xs[1]?0:1,hi=1-lo;
+  const edge=mode==='edge'&&distance>=2*r&&xs[lo]-r-3-widths[lo]>=p+nameWidth+4&&xs[hi]+r+3+widths[hi]<=W-p;
+  labels.forEach((str,j)=>{
+   if(!showValue||!$(j===0?'showFirstValue':'showSecondValue').checked)return;
+   const below=mode==='reverse'?j===0:j===1;
+   const tx=edge?xs[j]+(j===lo?-r-3:r+3):xs[j];
+   const ty=edge?cy:cy+(below?1:-1)*(r+3+font/2);
+   ctx.font='600 '+font+'px -apple-system, "Hiragino Sans", sans-serif';
+   ctx.fillStyle='#292c29';ctx.textAlign=edge?(j===lo?'right':'left'):'center';ctx.textBaseline='middle';ctx.fillText(str,tx,ty);
+  });
+ });
+}
 function draw(){
 const W=600;
 const H=W*Number($('ratio').value);
@@ -318,12 +473,19 @@ const thick=Number($('thickness').value);
 const kind=$('type').value;
 const stacked=kind==='stack'||kind==='percent';
 const grouped=kind==='group';
-const parsed=stacked||grouped?parseStack(grouped):null;
+const dumbbell=kind==='dumbbell';
+const parsed=dumbbell?parseDumbbell():stacked||grouped?parseStack(grouped):null;
 const data=parsed?parsed.rows:getData();
 updateTypeUI(kind,parsed,data);
 const title=$('title').value;
 const isBar=kind==='bar';
-const max=updateSettings(data,isBar||kind==='stack'||grouped);
+const refOn=dumbbell&&$('showReference').checked;
+const rawRef=$('referenceValue').value;
+const invalidRef=refOn&&(!rawRef.trim()||!Number.isFinite(Number(rawRef))||Number(rawRef)<0);
+const reference=refOn&&!invalidRef?Number(rawRef):null;
+const max=updateSettings(data,isBar||kind==='stack'||grouped||dumbbell,reference);
+if(dumbbell)$('trackSetting').hidden=true;
+if(invalidRef){blockExport('基準線には0以上の有限の数を入力してください。');return;}
 if(kind==='percent'){$('trackSetting').hidden=false;$('donutNote').hidden=true;}
 if(parsed && parsed.error){blockExport(parsed.error);return;}
 const showName=$('showName').checked;
@@ -331,7 +493,8 @@ const showValue=$('showValue').checked;
 if(title&&$('showTitle').checked)text(title,p,p+12,24,'600');
 if(!data.length){blockExport('有効なデータを入力してください。');return;}
 const top=p+(title?65:10);
-if(grouped){drawGroup(data,parsed.names,W,H,p,top,thick,max,showName,showValue);}
+if(dumbbell){drawDumbbell(data,parsed.names,W,H,p,top,max,showName,showValue,reference);}
+else if(grouped){drawGroup(data,parsed.names,W,H,p,top,thick,max,showName,showValue);}
 else if(stacked){drawStack(data,parsed.names,kind,W,H,p,top,thick,max,showName,showValue);}
 else if(isBar){
 const step=(H-top-p)/data.length;
@@ -368,6 +531,13 @@ if(showValue)text(formatNumber(d.v/total*100,true)+'%',W-p,y,15,'500','right');
 });
 }
 }
+$('lineColor').addEventListener('input',()=>$('lineHex').value=$('lineColor').value.toUpperCase());
+$('lineHex').addEventListener('input',()=>{
+ let v=$('lineHex').value.trim();if(!v.startsWith('#'))v='#'+v;
+ if(/^#[0-9a-f]{6}$/i.test(v)){$('lineColor').value=v;$('lineHex').style.borderColor='#ddd';draw();}
+ else $('lineHex').style.borderColor='#d3a04c';
+});
+$('lineHex').addEventListener('blur',()=>{$('lineHex').value=$('lineColor').value.toUpperCase();$('lineHex').style.borderColor='#ddd';});
 document.querySelectorAll('input,textarea,select').forEach(el=>{
 el.addEventListener('input',draw);el.addEventListener('change',draw);
 });
