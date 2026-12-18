@@ -36,6 +36,10 @@ button{cursor:pointer}
 .checks input{margin:0;flex-shrink:0}
 .warning{font-size:13px;color:#a33d26;line-height:1.6}
 button:disabled{opacity:.45;cursor:default}
+#videoResult{margin-top:12px}
+#videoPreview{display:block;width:100%;max-height:360px;background:#fff;border:1px solid #e5e5df;border-radius:10px}
+#videoStatus{overflow-wrap:anywhere}
+#videoActions{margin-top:6px}
 .series-row{display:grid;grid-template-columns:minmax(0,1fr) 60px 112px;gap:8px;align-items:center;margin:8px 0}.series-row input{min-width:0;padding:8px}.series-row span{overflow-wrap:anywhere;font-size:14px}
 [hidden]{display:none!important}
 </style>
@@ -44,7 +48,7 @@ button:disabled{opacity:.45;cursor:default}
 <main>
 <h1>Graph Studio</h1>
 <p class="sub">SIMPLE DATA VISUALIZATION</p>
-<section>
+<section id="chartSettings">
 <label for="type">グラフの種類</label>
 <select id="type"><option value="bar">横棒グラフ</option><option value="donut">ドーナツグラフ</option><option value="stack">積み上げ横棒グラフ</option><option value="percent">100％積み上げ横棒グラフ</option><option value="group">集合横棒グラフ</option><option value="dumbbell">ダンベル図</option></select>
 <label for="title">タイトル</label>
@@ -160,8 +164,21 @@ ALS阻害,4
 <div class="preview"><canvas id="chart"></canvas></div>
 <p class="warning" id="previewWarning" role="status" hidden></p>
 <div id="animationControls">
+<label for="animationSpeed">アニメーション速度</label>
+<select id="animationSpeed"><option value="0.5">ゆっくり（3秒）</option><option value="1" selected>標準（1.5秒）</option><option value="2">速い（0.75秒）</option></select>
 <button class="secondary" id="playAnimation" type="button">▶ アニメーションを再生</button>
-<p class="note">約1.5秒で再生します。PNG保存・共有は完成形の静止画です。</p>
+<button class="secondary" id="makeVideo" type="button">動画を作成</button>
+<p class="note">動画は白背景・音声なし。MP4を優先し、非対応の場合はWebMで作成します。完成形を最後に約1.5秒表示します。</p>
+<p class="note" id="videoStatus" role="status" aria-live="polite"></p>
+<div id="videoResult" hidden>
+<p class="note">作成済み動画（作成時の設定）</p>
+<video id="videoPreview" controls playsinline preload="metadata" aria-label="作成済み動画のプレビュー"></video>
+<div class="grid" id="videoActions">
+<button class="secondary" id="saveVideo" type="button">動画を保存</button>
+<button class="secondary" id="shareVideo" type="button">動画を共有</button>
+</div>
+</div>
+<p class="note">PNG保存・共有は従来通り完成形の静止画です。</p>
 </div>
 <button class="primary" id="save">高解像度PNGを保存</button>
 <button class="secondary" id="share">画像を共有する</button>
@@ -176,10 +193,131 @@ const ctx=canvas.getContext('2d');
 let exportBlocked=false;
 let animationFrame=null;
 let isPlaying=false;
-const animationDuration=1500;
+const animationDuration=()=>1500/Number($('animationSpeed').value);
+let videoBusy=false, activeRecording=null, videoFile=null, videoURL=null;
+const videoSupported=typeof MediaRecorder!=='undefined'&&typeof canvas.captureStream==='function';
+
+function clearVideo(){
+ $('videoResult').hidden=true;
+ $('videoPreview').pause();
+ $('videoPreview').removeAttribute('src');
+ $('videoPreview').load();
+ if(videoURL)URL.revokeObjectURL(videoURL);
+ videoURL=null;videoFile=null;
+}
+function videoControls(){
+ $('chartSettings').inert=videoBusy;
+ $('animationSpeed').disabled=videoBusy;
+ $('playAnimation').disabled=videoBusy||exportBlocked;
+ $('save').disabled=$('share').disabled=videoBusy||exportBlocked;
+ $('makeVideo').disabled=!videoSupported||(!videoBusy&&exportBlocked);
+ $('makeVideo').textContent=videoBusy?'■ 動画作成を中止':'動画を作成';
+ if(!videoSupported)$('videoStatus').textContent='このブラウザは動画作成に対応していません。PNG保存は利用できます。';
+}
+function createRecorder(stream){
+ const candidates=['video/mp4;codecs=avc1.42002A','video/mp4','video/webm;codecs=vp8','video/webm;codecs=vp9','video/webm',''];
+ for(const mimeType of candidates){
+  try{
+   if(mimeType&&typeof MediaRecorder.isTypeSupported==='function'&&!MediaRecorder.isTypeSupported(mimeType))continue;
+   return new MediaRecorder(stream,mimeType?{mimeType,videoBitsPerSecond:6000000}:{videoBitsPerSecond:6000000});
+  }catch(e){}
+ }
+ throw new Error('対応する動画形式がありません。');
+}
+function finishVideo(job,message,file=null){
+ if(activeRecording!==job)return;
+ activeRecording=null;
+ if(job.frame!=null)cancelAnimationFrame(job.frame);
+ clearTimeout(job.watchdog);
+ clearTimeout(job.stopWatchdog);
+ if(job.recorder&&job.recorder.state!=='inactive'){try{job.recorder.stop();}catch(e){}}
+ if(job.stream)job.stream.getTracks().forEach(track=>track.stop());
+ videoBusy=false;
+ draw();
+ $('videoStatus').textContent=message;
+ if(file){
+  videoFile=file;videoURL=URL.createObjectURL(file);
+  $('videoPreview').src=videoURL;
+  $('videoResult').hidden=false;
+  $('saveVideo').textContent=file.name.endsWith('.mp4')?'MP4を保存':'WebMを保存';
+  try{$('shareVideo').disabled=!(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]}));}
+  catch(e){$('shareVideo').disabled=true;}
+ }
+}
+function makeVideo(){
+ if(videoBusy){
+  finishVideo(activeRecording,'動画作成を中止しました。');return;
+ }
+ draw();
+ if(!videoSupported||exportBlocked||$('type').value==='donut')return;
+ clearVideo();
+ const job={recorder:null,stream:null,frame:null,chunks:[],watchdog:null,stopWatchdog:null};
+ activeRecording=job;videoBusy=true;videoControls();
+ $('videoStatus').textContent='動画を作成中です。画面を開いたままお待ちください…';
+ const duration=animationDuration(), lead=200, hold=1500;
+ try{
+  // Keep capture dimensions constant: 1200px wide and the selected chart ratio.
+  renderChart(0,2,true);
+  if(exportBlocked)throw new Error('グラフ設定を確認してください。');
+  job.stream=canvas.captureStream(30);
+  job.recorder=createRecorder(job.stream);
+  const recorder=job.recorder;
+  recorder.ondataavailable=e=>{if(e.data&&e.data.size)job.chunks.push(e.data);};
+  recorder.onerror=()=>finishVideo(job,'動画作成に失敗しました。Safariの再読み込みなどをお試しください。');
+  recorder.onstop=()=>{
+   if(activeRecording!==job)return;
+   const mime=(job.chunks.find(c=>c.type)?.type||recorder.mimeType||'').split(';')[0].toLowerCase();
+   if(!job.chunks.length||!['video/mp4','video/webm'].includes(mime)){
+    finishVideo(job,'動画データを取得できませんでした。もう一度お試しください。');return;
+   }
+   const ext=mime==='video/mp4'?'mp4':'webm';
+   const file=new File(job.chunks,'graph-studio.'+ext,{type:mime});
+   if(!file.size){finishVideo(job,'動画データが空でした。もう一度お試しください。');return;}
+   finishVideo(job,ext.toUpperCase()+'動画ができました。再生して確認後、保存または共有できます。',file);
+  };
+  recorder.start();
+  const start=performance.now();
+  job.watchdog=setTimeout(()=>finishVideo(job,'動画作成がタイムアウトしました。もう一度お試しください。'),duration+lead+hold+10000);
+  function frame(now){
+   if(activeRecording!==job)return;
+   try{
+    const elapsed=now-start;
+    const progress=Math.min(1,Math.max(0,(elapsed-lead)/duration));
+    renderChart(progress,2,true);
+    if(exportBlocked)throw new Error('グラフ設定を確認してください。');
+    videoControls();
+    if(elapsed>=lead+duration+hold){
+     recorder.stop();
+     job.stopWatchdog=setTimeout(()=>finishVideo(job,'動画の書き出しが完了しませんでした。もう一度お試しください。'),5000);
+     return;
+    }
+    job.frame=requestAnimationFrame(frame);
+   }catch(e){finishVideo(job,'動画作成に失敗しました。もう一度お試しください。');}
+  }
+  job.frame=requestAnimationFrame(frame);
+ }catch(e){finishVideo(job,'動画作成に失敗しました。このブラウザでは動画保存できない場合があります。');}
+}
+$('makeVideo').addEventListener('click',makeVideo);
+$('saveVideo').addEventListener('click',()=>{
+ if(!videoFile||!videoURL)return;
+ const a=document.createElement('a');a.href=videoURL;a.download=videoFile.name;
+ document.body.appendChild(a);a.click();a.remove();
+ $('videoStatus').textContent='保存先をご確認ください。iPhone・iPadでは「ファイル」アプリに保存される場合があります。';
+});
+$('shareVideo').addEventListener('click',async()=>{
+ const file=videoFile;
+ if(!file)return;
+ try{
+  if(navigator.canShare&&navigator.share&&navigator.canShare({files:[file]}))await navigator.share({files:[file]});
+  else $('videoStatus').textContent='このブラウザでは動画共有に対応していません。動画を保存してください。';
+ }catch(e){if(e.name!=='AbortError')$('videoStatus').textContent='共有できませんでした。動画を保存してください。';}
+});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden&&activeRecording)finishVideo(activeRecording,'画面が切り替わったため動画作成を中止しました。もう一度お試しください。');
+});
 function animationButton(){
  $('playAnimation').textContent=isPlaying?'■ 停止して完成形を表示':'▶ アニメーションを再生';
- $('playAnimation').disabled=exportBlocked;
+ videoControls();
 }
 function stopAnimation(){
  if(animationFrame!==null)cancelAnimationFrame(animationFrame);
@@ -187,21 +325,23 @@ function stopAnimation(){
  isPlaying=false;
 }
 function draw(){
+ if(videoBusy)return;
  stopAnimation();
  renderChart(1);
  animationButton();
 }
 function playAnimation(){
+ if(videoBusy)return;
  if(isPlaying){draw();return;}
  draw();
  if(exportBlocked||$('type').value==='donut')return;
  isPlaying=true;
  animationButton();
- const start=performance.now();
+ const start=performance.now(), duration=animationDuration();
  renderChart(0);
  function frame(now){
   if(!isPlaying)return;
-  const progress=Math.min(1,Math.max(0,(now-start)/animationDuration));
+  const progress=Math.min(1,Math.max(0,(now-start)/duration));
   if(progress>=1){draw();return;}
   renderChart(progress);
   if(exportBlocked){draw();return;}
@@ -254,8 +394,8 @@ $('manualMax').setAttribute('aria-invalid',String(invalid));
 $('previewWarning').textContent=invalid?'最大値が無効です。自動設定で仮表示しています。保存・共有するには最大値を修正してください。':'';
 $('previewWarning').hidden=!invalid;
 exportBlocked=invalid;
-$('save').disabled=invalid;
-$('share').disabled=invalid;
+$('save').disabled=videoBusy||invalid;
+$('share').disabled=videoBusy||invalid;
 return max;
 }
 const basePalette=['#d3a04c','#91aaa0','#a9b7c5','#c9c2ae','#d8d8d4','#8a929c','#788b7d','#a77b9d'];
@@ -502,14 +642,14 @@ function drawDumbbell(data,names,W,H,p,top,max,showName,showValue,reference,prog
   });
  });
 }
-function renderChart(progress=1){
+function renderChart(progress=1,fixedScale=null,videoBackground=false){
 const W=600;
 const H=W*Number($('ratio').value);
 // Preview frames use a lighter canvas; a completed chart always returns to 4x PNG quality.
-const scale=progress===1?4:2;
-canvas.width=W*scale;canvas.height=H*scale;
+const scale=fixedScale??(progress===1?4:2);
+if(!fixedScale||canvas.width!==W*scale||canvas.height!==H*scale){canvas.width=W*scale;canvas.height=H*scale;}
 ctx.setTransform(scale,0,0,scale,0,0);ctx.clearRect(0,0,W,H);
-if($('bg').value==='white'){ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);}
+if(videoBackground||$('bg').value==='white'){ctx.fillStyle='#ffffff';ctx.fillRect(0,0,W,H);}
 const p=Number($('padding').value);
 const color=$('color').value;
 const thick=Number($('thickness').value);
@@ -587,6 +727,7 @@ el.addEventListener('input',draw);el.addEventListener('change',draw);
 });
 $('playAnimation').addEventListener('click',playAnimation);
 $('save').addEventListener('click',()=>{
+if(videoBusy)return;
 draw();
 if(exportBlocked)return;
 canvas.toBlob(blob=>{
@@ -595,6 +736,7 @@ const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u
 },'image/png');
 });
 $('share').addEventListener('click',()=>{
+if(videoBusy)return;
 draw();
 if(exportBlocked)return;
 canvas.toBlob(async blob=>{
